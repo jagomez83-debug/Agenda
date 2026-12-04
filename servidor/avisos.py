@@ -34,9 +34,23 @@ def conectar():
     import firebase_admin
     from firebase_admin import credentials, firestore
 
-    crudo = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
+    crudo = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip().lstrip("\ufeff")
     if crudo:
-        cred = credentials.Certificate(json.loads(crudo))
+        try:
+            info = json.loads(crudo)
+            assert isinstance(info, dict) and info.get("type") == "service_account" and info.get("private_key")
+        except Exception:
+            # Diagnóstico sin mostrar el contenido del secreto
+            pista = "no empieza con '{'"
+            if "require(" in crudo or "initializeApp" in crudo or "import " in crudo:
+                pista = "parece el CÓDIGO DE EJEMPLO de la página de Firebase, no el contenido del archivo .json"
+            elif crudo.endswith(".json"):
+                pista = "parece el NOMBRE del archivo, no su contenido"
+            elif crudo.startswith("{"):
+                pista = "empieza con '{' pero está incompleto o no es la clave de la cuenta de servicio"
+            sys.exit(f"El secreto FIREBASE_SERVICE_ACCOUNT no es válido ({len(crudo)} caracteres): {pista}. "
+                     "Debe ser TODO el contenido del archivo .json descargado, desde '{' hasta '}'.")
+        cred = credentials.Certificate(info)
     elif os.path.exists("cuenta-servicio.json"):
         cred = credentials.Certificate("cuenta-servicio.json")
     else:

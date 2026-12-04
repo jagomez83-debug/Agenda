@@ -37,7 +37,22 @@ def conectar():
     crudo = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip().lstrip("\ufeff")
     if crudo:
         try:
-            info = json.loads(crudo)
+            try:
+                info = json.loads(crudo)
+            except ValueError:
+                # Por si se pegó texto de más alrededor: buscar la clave dentro
+                ini = crudo.find('"service_account"')
+                ini = crudo.rfind("{", 0, ini) if ini >= 0 else -1
+                info = None
+                if ini >= 0:
+                    for fin in [i for i, c in enumerate(crudo) if c == "}" and i > ini]:
+                        try:
+                            info = json.loads(crudo[ini:fin + 1]); break
+                        except ValueError:
+                            continue
+                if info is None:
+                    raise ValueError
+                print("Aviso: el secreto trae texto de más; se usó solo la clave que viene dentro.")
             assert isinstance(info, dict) and info.get("type") == "service_account" and info.get("private_key")
         except Exception:
             # Diagnóstico sin mostrar el contenido del secreto

@@ -137,6 +137,8 @@ def main() -> None:
     p.add_argument("--resumen", action="store_true", help="enviar el resumen de la semana")
     p.add_argument("--prueba", action="store_true", help="enviar un aviso de prueba")
     p.add_argument("--simular", action="store_true", help="no enviar nada, solo mostrar")
+    p.add_argument("--minutos", type=int, default=0, help="seguir revisando durante N minutos")
+    p.add_argument("--cada", type=int, default=5, help="cada cuántos minutos revisar (con --minutos)")
     args = p.parse_args()
     db = conectar()
     if args.prueba:
@@ -144,6 +146,19 @@ def main() -> None:
         print(f"Aviso de prueba enviado a {n} teléfono(s).")
     elif args.resumen:
         correr_resumen(db, args.simular)
+    elif args.minutos:
+        # GitHub solo arranca el programa aprox. una vez por hora: aquí se queda revisando cada pocos minutos
+        import time
+        fin = time.time() + args.minutos * 60
+        while True:
+            try:
+                correr_avisos(db, args.simular)
+            except Exception as e:  # un error en una vuelta no detiene las siguientes
+                print(f"Error en esta vuelta: {type(e).__name__}: {e}")
+            if time.time() + args.cada * 60 > fin:
+                break
+            sys.stdout.flush()
+            time.sleep(args.cada * 60)
     else:
         correr_avisos(db, args.simular)
 

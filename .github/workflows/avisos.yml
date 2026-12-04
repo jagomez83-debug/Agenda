@@ -1,6 +1,8 @@
 name: Avisos de la agenda
 
-# Cada 10 minutos: copia Google Calendar ↔ app y manda los avisos al celular.
+# GitHub arranca este programa aprox. una vez por hora (aunque se le pida cada 10 min).
+# Por eso cada corrida se queda trabajando ~75 minutos y revisa cada 5: siempre hay una activa.
+# Al llegar una corrida nueva, la anterior se detiene (cancel-in-progress).
 # Domingos 7:00 p.m. (CDMX): resumen de la semana.
 on:
   schedule:
@@ -18,7 +20,7 @@ permissions:
 
 concurrency:
   group: avisos
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -27,7 +29,7 @@ defaults:
 jobs:
   avisos:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,9 +65,9 @@ jobs:
             MODO="avisos"
           fi
           case "$MODO" in
-            resumen) python avisos.py --resumen ;;
-            prueba)  python avisos.py && python avisos.py --prueba ;;
-            *)       python avisos.py ;;
+            resumen) python avisos.py --resumen && python avisos.py --minutos 75 --cada 5 ;;
+            prueba)  python avisos.py && python avisos.py --prueba && python avisos.py --minutos 75 --cada 5 ;;
+            *)       python avisos.py --minutos 75 --cada 5 ;;
           esac
 
       # GitHub pausa los horarios de repos sin actividad en 60 días; esto los mantiene activos.

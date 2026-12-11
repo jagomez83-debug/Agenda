@@ -152,11 +152,33 @@ def correr_avisos(db, simular: bool) -> None:
         if not simular:
             db.collection("enviados").document(a.clave.replace("|", "~")).set({"ts": ahora})
 
+    # Finanzas: avisos de pagos fijos y alertas de presupuesto (a los dos)
+    try:
+        import finanzas
+        ya = {e.replace("~", "|") for e in enviados}
+        comps, movs = leer(db, "fin_compromisos"), leer(db, "fin_movs")
+        fin_avisos = finanzas.avisos_pagos(comps, movs, familia, ahora, ya) + \
+            finanzas.alertas_presupuesto(leer(db, "fin_categorias"), movs, ahora, ya)
+        for a in fin_avisos:
+            n = enviar(db, None, a.titulo, a.cuerpo, a.clave, simular)
+            print(f"  ✓ {a.titulo} ({n} teléfono/s)")
+            if not simular:
+                db.collection("enviados").document(a.clave.replace("|", "~")).set({"ts": ahora})
+    except Exception as e:
+        print(f"Avisos de finanzas fallaron: {type(e).__name__}: {e}")
+
 
 def correr_resumen(db, simular: bool) -> None:
     hoy = datetime.now(ZONA).date()
     titulo, cuerpo = resumen_semana(
         leer(db, "eventos"), {f["id"]: f for f in leer(db, "familia")}, leer(db, "items"), hoy)
+    try:
+        import finanzas
+        extra = finanzas.texto_semana(leer(db, "fin_compromisos"), leer(db, "fin_movs"), hoy)
+        if extra:
+            cuerpo += "\n" + extra
+    except Exception as e:
+        print(f"Resumen de finanzas falló: {type(e).__name__}: {e}")
     n = enviar(db, None, titulo, cuerpo, f"resumen-{hoy.isoformat()}", simular)
     print(f"Resumen enviado a {n} teléfono(s):\n{titulo}\n{cuerpo}")
 

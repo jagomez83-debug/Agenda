@@ -128,7 +128,7 @@ main { padding: 12px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)
 /* Navegación inferior */
 .nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom); background: var(--tarjeta); border-top: 1px solid var(--linea);
-  display: grid; grid-template-columns: repeat(5, 1fr); }
+  display: grid; grid-template-columns: repeat(6, 1fr); }
 .nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: var(--texto2); gap: 2px; }
 .nav .ico { font-size: 20px; line-height: 1; }
 .nav button.activo { color: var(--acento); font-weight: 600; }
@@ -176,3 +176,63 @@ body.foto .cab-fecha::after { content: " · actualizando…"; color: var(--texto
 .res-det[open] summary::after { transform: rotate(90deg); }
 .res-n { margin-left: auto; color: var(--texto2); font-weight: 400; }
 .res-det .card { margin-top: 6px; }
+
+/* ---------- Finanzas ---------- */
+.dia .puntos i.pago { width: auto; height: auto; background: none; color: var(--ok); font-size: 9px; font-style: normal; font-weight: 700; line-height: 6px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 10px; padding: 3px; }
+.seg button { padding: 7px 4px; border-radius: 8px; font-size: 13px; color: var(--texto2); }
+.seg button.activo { background: var(--acento); color: #fff; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .seg button.activo { color: #141413; } }
+.fin-periodo { margin-bottom: 10px; }
+.nav-per { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.nav-per b { font-size: 15px; }
+.fin-cifras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.fin-cifra { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 12px; display: flex; flex-direction: column; }
+.fin-cifra b { font-size: 21px; line-height: 1.3; }
+.fin-cifra small { font-size: 12px; color: var(--texto2); }
+.fin-barra { height: 8px; border-radius: 4px; background: var(--linea); overflow: hidden; margin: 4px 0; }
+.fin-barra i { display: block; height: 100%; border-radius: 4px; }
+.fin-nota { font-size: 12px; color: var(--texto2); margin: 2px 0 8px; }
+.fin-sub { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.link { color: var(--acento); text-decoration: underline; font-size: inherit; padding: 0; }
+.fin-cats { display: grid; gap: 4px; }
+.fin-cat { display: grid; grid-template-columns: 112px 1fr 74px; gap: 8px; align-items: center; text-align: left; padding: 3px 0; }
+.fin-cat .n { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-cat .b { position: relative; height: 12px; background: var(--linea); border-radius: 3px; }
+.fin-cat .b i { display: block; height: 100%; border-radius: 3px; }
+.fin-cat .b .tope { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--texto); }
+.fin-cat .v { font-size: 12px; text-align: right; font-weight: 600; }
+.fin-cat .v small { display: block; font-weight: 400; color: var(--texto2); font-size: 11px; }
+.fin-tend { display: flex; align-items: flex-end; gap: 4px; height: 120px; padding-bottom: 16px; }
+.fin-tend.denso { gap: 2px; }
+.fin-tend .fb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.fin-tend .fb i { width: 100%; background: var(--acento); border-radius: 3px 3px 0 0; min-height: 1px; opacity: .75; }
+.fin-tend .fb.hoy i { opacity: 1; background: var(--ok); }
+.fin-tend .fb span { position: absolute; bottom: -16px; font-size: 10px; color: var(--texto2); }
+.fin-pago { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+.fin-pago:last-child { border-bottom: 0; }
+.fin-pago .punto { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.fin-pago .txt { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; font-size: 14px; }
+.fin-pago .txt small { font-size: 12px; color: var(--texto2); }
+.fin-pago .monto { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.fin-pago.pagado .monto { color: var(--texto2); font-weight: 400; }
+.fin-mov { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--linea); text-align: left; }
+.fin-mov:last-child { border-bottom: 0; }
+.fin-mov .ico { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; font-size: 15px; }
+.fin-mov .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.fin-mov .txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-mov .txt small { font-size: 12px; color: var(--texto2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-mov .monto { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.fin-mov .monto.ing { color: var(--ok); }
+.fin-presu { padding: 8px 0; border-bottom: 1px solid var(--linea); }
+.fin-presu:last-of-type { border-bottom: 0; }
+.fin-presu .fila { display: flex; align-items: center; gap: 8px; }
+.fin-presu .fila input[type=color] { width: 32px; height: 32px; }
+.fin-presu .n { flex: 1; font-size: 14px; }
+.fin-presu .tope { display: flex; align-items: center; gap: 2px; width: 120px; font-size: 14px; color: var(--texto2); }
+.fin-presu .tope input { padding: 6px 8px; text-align: right; }
+.fin-presu small { font-size: 12px; color: var(--texto2); }
+.fin-monto { font-size: 22px !important; font-weight: 600; }
+.fin-fab { position: fixed; right: 16px; bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom)); z-index: 9;
+  background: var(--ok); color: #fff; border-radius: 24px; padding: 12px 18px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+@media (prefers-color-scheme: dark) { .fin-fab { color: #141413; } }

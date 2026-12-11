@@ -15,6 +15,7 @@ import {
 // Firebase Messaging se carga solo cuando hace falta (no retrasa la apertura)
 const cargarMessaging = () => import("./sdk/firebase-messaging.js");
 import * as CFG from "./config.js";
+import * as fin from "./finanzas.js";
 const { firebaseConfig, CORREOS_PERMITIDOS, NOMBRE_APP } = CFG;
 const VAPID_KEY = CFG.VAPID_KEY || "";
 const pushConfigurado = VAPID_KEY && !VAPID_KEY.startsWith("PEGA");
@@ -216,6 +217,12 @@ function suscribir() {
   }, () => {}));
   escuchar("listas", (arr) => (listas = arr.sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99))));
   escuchar("items", (arr) => (items = arr));
+  fin.iniciar({
+    db, fs: { collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp },
+    hoy, fparse, fstr, addDias, fechaBonita, fechaLarga, MESES, DIAS, esc, abrirHoja, cerrarHoja, toast, fallo,
+    renderPronto, render, irA, nombreDe, fam, familia: () => familia, miembros: miembrosOrden, yo: () => yo
+  });
+  desuscribir.push(...fin.suscribir());
 }
 
 // Crea categorías y listas iniciales la primera vez (ids fijos: no se duplican)
@@ -335,7 +342,7 @@ function pintar(v) {
   { const f = fechaLarga(hoy()); $("#cab-fecha").textContent = f[0].toUpperCase() + f.slice(1); }
   $("#cab-avatares").innerHTML = miembrosOrden().map((m) => avatar(m.id)).join("");
   document.querySelectorAll(".nav button").forEach((b) => b.classList.toggle("activo", b.dataset.nav === vista));
-  const titulos = { hoy: "Hoy y próximos días", calendario: "Calendario", listas: "Listas", ajustes: "Ajustes" };
+  const titulos = { hoy: "Hoy y próximos días", calendario: "Calendario", listas: "Listas", ajustes: "Ajustes", finanzas: "Finanzas" };
   $("#cab-titulo").textContent = titulos[vista] || "";
   if (vista === "hoy") {
     v.innerHTML = vistaHoy();
@@ -344,6 +351,7 @@ function pintar(v) {
   else if (vista === "calendario") v.innerHTML = vistaCalendario();
   else if (vista === "listas") v.innerHTML = vistaListas();
   else if (vista === "ajustes") v.innerHTML = vistaAjustes();
+  else if (vista === "finanzas") v.innerHTML = fin.vista();
 }
 
 function chipsFiltro() {
@@ -460,7 +468,7 @@ function vistaHoy() {
   const deHoy = todos.filter((o) => o.fecha === h);
   const manana = todos.filter((o) => o.fecha === addDias(h, 1));
   const prox = todos.filter((o) => o.fecha > addDias(h, 1));
-  let html = chipsFiltro() + resumenMes();
+  let html = chipsFiltro() + resumenMes() + fin.seccionHoy();
 
   const av = proximosAvisos();
   if (av.length) {
@@ -501,13 +509,15 @@ function vistaCalendario() {
   for (let i = 0; i < 42; i++) {
     const f = addDias(desde, i), d = fparse(f);
     const lista = porDia[f] || [];
-    const puntos = lista.slice(0, 4).map((o) => `<i style="background:${esc(cat(o.ev.categoriaId).color)}"></i>`).join("");
+    const puntos = lista.slice(0, 4).map((o) => `<i style="background:${esc(cat(o.ev.categoriaId).color)}"></i>`).join("") +
+      (fin.hayPagoDia(f) ? `<i class="pago" title="Pago">$</i>` : "");
     html += `<button class="dia ${d.getMonth() !== m ? "fuera" : ""} ${f === hoy() ? "hoy" : ""} ${f === diaSel ? "sel" : ""}" data-dia="${f}">${d.getDate()}<span class="puntos">${puntos}</span></button>`;
   }
   html += `</div>`;
   const sel = porDia[diaSel] || filtrar(rango(diaSel, diaSel));
   html += `<p class="seccion">${fechaLarga(diaSel)}</p>`;
   html += sel.length ? sel.map((o) => tarjeta(o)).join("") : `<p class="vacio">Sin eventos.</p>`;
+  html += fin.pagosDia(diaSel);
   html += `<button class="btn grande" data-nuevo-en="${diaSel}">＋ Agregar en este día</button>`;
   return html;
 }
@@ -813,6 +823,7 @@ function urlGoogleCal(ev, fecha) {
 function irA(v) { vista = v; cerrarHoja(); render(); window.scrollTo(0, 0); }
 
 document.addEventListener("click", async (e) => {
+  if (fin.manejarClick(e)) return;
   const t = e.target.closest("button, [data-dia], [data-ev]");
   if (!t) return;
   const d = t.dataset;
@@ -942,6 +953,7 @@ document.addEventListener("toggle", (e) => {
 }, true);
 
 document.addEventListener("change", (e) => {
+  fin.manejarCambio(e);
   const t = e.target, d = t.dataset;
   if (d.itemCheck) updateDoc(doc(db, "items", d.itemCheck), { hecho: t.checked, hechoPor: yo.uid }).catch(fallo);
   if (d.llevar !== undefined && d.ev) {
@@ -970,6 +982,7 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("submit", (e) => {
+  if (fin.manejarEnvio(e)) return;
   const f = e.target; if (!f.dataset.form) return;
   e.preventDefault();
   const fd = new FormData(f);

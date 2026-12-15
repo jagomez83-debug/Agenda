@@ -236,3 +236,13 @@ body.foto .cab-fecha::after { content: " · actualizando…"; color: var(--texto
 .fin-fab { position: fixed; right: 16px; bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom)); z-index: 9;
   background: var(--ok); color: #fff; border-radius: 24px; padding: 12px 18px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 @media (prefers-color-scheme: dark) { .fin-fab { color: #141413; } }
+
+/* Repetición personalizada */
+.fila-cada { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fila-cada > span { font-size: 14px; }
+.dias-semana { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dias-semana label { display: flex; align-items: center; justify-content: center; height: 38px; border-radius: 50%;
+  border: 1px solid var(--linea); background: var(--tarjeta); font-weight: 600; font-size: 14px; cursor: pointer; }
+.dias-semana label input { display: none; }
+.dias-semana label.activo { background: var(--acento); color: #fff; border-color: var(--acento); }
+@media (prefers-color-scheme: dark) { .dias-semana label.activo { color: #141413; } }

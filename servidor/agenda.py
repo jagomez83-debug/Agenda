@@ -39,9 +39,16 @@ def ocurrencias(ev: dict, desde: str, hasta: str) -> list[str]:
         if desde <= fecha <= hasta:
             out.append(fecha)
         return out
-    if r == "mensual":
+    try:
+        n = max(1, round(float(ev.get("cada") or 1)))
+    except (TypeError, ValueError):
+        n = 1
+    unidad = (ev.get("unidad") or "semana") if r == "personalizado" else None
+    # Cada N meses (mismo día; si no existe en ese mes, el último día)
+    if r == "mensual" or unidad == "mes":
+        paso_m = 1 if r == "mensual" else n
         base = f2d(fecha)
-        for i in range(600):
+        for i in range(0, 2400, paso_m):
             y, m = divmod(base.month - 1 + i, 12)
             y += base.year
             m += 1
@@ -51,7 +58,25 @@ def ocurrencias(ev: dict, desde: str, hasta: str) -> list[str]:
             if d >= desde:
                 out.append(d)
         return out
-    paso = PASOS.get(r, 7)
+    # Ciertos días de la semana, cada N semanas
+    dias = sorted({int(x) for x in (ev.get("dias") or [])}) if unidad == "semana" else []
+    if dias:
+        f0 = f2d(fecha)
+        lunes = f0 - timedelta(days=f0.weekday())
+        w = 0
+        if desde > lunes.isoformat():
+            w = ((f2d(desde) - lunes).days // (7 * n)) * n
+        for _ in range(1500):
+            inicio = lunes + timedelta(days=w * 7)
+            if inicio.isoformat() > fin:
+                break
+            for dd in dias:
+                s = (inicio + timedelta(days=(dd + 6) % 7)).isoformat()  # 0=domingo … 6=sábado
+                if s >= fecha and desde <= s <= fin:
+                    out.append(s)
+            w += n
+        return sorted(out)
+    paso = n if unidad == "dia" else 7 * n if unidad == "semana" else PASOS.get(r, 7)
     s = f2d(fecha)
     if fecha < desde:
         diff = (f2d(desde) - s).days

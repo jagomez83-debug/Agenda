@@ -62,6 +62,13 @@ def a_google(ev: dict, familia: dict, categorias: dict, miembros: dict) -> dict:
         cuerpo["end"] = {"date": (date.fromisoformat(f) + timedelta(days=1)).isoformat()}
 
     regla = RRULE.get(ev.get("repetir") or "no")
+    if ev.get("repetir") == "personalizado":
+        n = max(1, int(float(ev.get("cada") or 1)))
+        u = ev.get("unidad") or "semana"
+        regla = f"FREQ={ {'dia': 'DAILY', 'semana': 'WEEKLY', 'mes': 'MONTHLY'}[u] };INTERVAL={n}"
+        dias = [["SU", "MO", "TU", "WE", "TH", "FR", "SA"][int(d)] for d in (ev.get("dias") or [])] if u == "semana" else []
+        if dias:
+            regla += ";BYDAY=" + ",".join(dias) + ";WKST=MO"
     if regla:
         if ev.get("repetirHasta"):
             if ev.get("hora"):  # 23:59 de ese día en CDMX = 05:59 UTC del día siguiente

@@ -61,7 +61,7 @@ const RECORDATORIOS = [
   [1440, "1 día antes"], [2880, "2 días antes"], [10080, "1 semana antes"]
 ];
 const textoRec = (m) => (RECORDATORIOS.find((r) => r[0] === m) || [m, `${m} min antes`])[1];
-const REPETIR = { no: "No se repite", diario: "Cada día", semanal: "Cada semana", quincenal: "Cada 2 semanas", mensual: "Cada mes" };
+const REPETIR = { no: "No se repite", diario: "Cada día", semanal: "Cada semana", quincenal: "Cada 2 semanas", mensual: "Cada mes", personalizado: "⚙ Personalizado" };
 
 const CATS_DEFAULT = [
   ["medico", "Citas médicas", "#E24B4A"],
@@ -266,19 +266,38 @@ function ocurrencias(ev, desde, hasta) {
   const fin = ev.repetirHasta && ev.repetirHasta < hasta ? ev.repetirHasta : hasta;
   const r = ev.repetir || "no";
   if (r === "no") { if (ev.fecha >= desde && ev.fecha <= hasta) out.push(ev.fecha); return out; }
-  if (r === "mensual") {
+  const n = Math.max(1, Math.round(Number(ev.cada) || 1));
+  const unidad = r === "personalizado" ? (ev.unidad || "semana") : null;
+  // Cada N meses (mismo día del mes; si no existe, el último día)
+  if (r === "mensual" || unidad === "mes") {
+    const paso = r === "mensual" ? 1 : n;
     const base = fparse(ev.fecha), dia = base.getDate();
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 2400; i += paso) {
       const d = new Date(base.getFullYear(), base.getMonth() + i, 1);
-      const ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-      d.setDate(Math.min(dia, ult));
+      d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
       const s = fstr(d);
       if (s > fin) break;
       if (s >= desde) out.push(s);
     }
     return out;
   }
-  const paso = { diario: 1, semanal: 7, quincenal: 14 }[r] || 7;
+  // Ciertos días de la semana, cada N semanas (ej. lunes y miércoles cada 2 semanas)
+  const dias = unidad === "semana" ? [...new Set((ev.dias || []).map(Number))].sort() : [];
+  if (dias.length) {
+    const lunes = addDias(ev.fecha, -((fparse(ev.fecha).getDay() + 6) % 7));
+    let w = 0;
+    if (desde > lunes) w = Math.floor(Math.round((fparse(desde) - fparse(lunes)) / 86400000) / (7 * n)) * n;
+    for (let i = 0; i < 1500; i++, w += n) {
+      const inicioSemana = addDias(lunes, w * 7);
+      if (inicioSemana > fin) break;
+      for (const d of dias) {
+        const s = addDias(inicioSemana, (d + 6) % 7);
+        if (s >= ev.fecha && s >= desde && s <= fin) out.push(s);
+      }
+    }
+    return out.sort();
+  }
+  const paso = unidad === "dia" ? n : unidad === "semana" ? 7 * n : { diario: 1, semanal: 7, quincenal: 14 }[r] || 7;
   let s = ev.fecha;
   if (s < desde) {
     const diff = Math.round((fparse(desde) - fparse(s)) / 86400000);
@@ -287,6 +306,19 @@ function ocurrencias(ev, desde, hasta) {
   for (let i = 0; i < 1500 && s <= fin; i++) { if (s >= desde) out.push(s); s = addDias(s, paso); }
   return out;
 }
+
+// Texto de la repetición (ej. "Cada 2 semanas: lun, mié")
+const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+function textoRepetir(ev) {
+  if (ev.repetir !== "personalizado") return REPETIR[ev.repetir] || "";
+  const n = Math.max(1, Number(ev.cada) || 1), u = ev.unidad || "semana";
+  const nombres = { dia: ["día", "días"], semana: ["semana", "semanas"], mes: ["mes", "meses"] }[u];
+  let t = n === 1 ? `Cada ${nombres[0]}` : `Cada ${n} ${nombres[1]}`;
+  const ds = (ev.dias || []).map(Number).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  if (u === "semana" && ds.length) t += ": " + ds.map((d) => DIAS_CORTOS[d]).join(", ");
+  return t;
+}
+
 function rango(desde, hasta) {
   const out = [];
   for (const ev of eventos) {
@@ -720,6 +752,22 @@ function formEvento(ev = {}, fechaDefault) {
 
     <div class="campo"><span class="etq">Se repite</span><input type="hidden" name="repetir" value="${esc(rep)}">
       <div class="chips envolver" data-grupo="repetir">${Object.entries(REPETIR).map(([k, v]) => chipBtn("data-pick", k, v, k === rep)).join("")}</div>
+      <div id="box-personal" class="caja ${rep === "personalizado" ? "" : "oculto"}" style="margin-top:6px">
+        <div class="fila-cada"><span>Cada</span>
+          <input type="number" name="cada" min="1" max="99" inputmode="numeric" value="${esc(ev.cada || 1)}" style="width:72px;text-align:center">
+          <input type="hidden" name="unidad" value="${esc(ev.unidad || "semana")}">
+          <div class="chips" data-grupo="unidad" style="padding:0">${[["dia", "días"], ["semana", "semanas"], ["mes", "meses"]]
+            .map(([k, t]) => chipBtn("data-pick", k, t, k === (ev.unidad || "semana"))).join("")}</div></div>
+        <div id="box-dias" class="${(ev.unidad || "semana") === "semana" ? "" : "oculto"}" style="margin-top:8px">
+          <span class="etq">Los días</span>
+          <div class="dias-semana">${[1, 2, 3, 4, 5, 6, 0].map((d) => {
+            const sel = (ev.dias && ev.dias.length ? ev.dias.map(Number) : [fparse(ev.fecha || fechaDefault || hoy()).getDay()]).includes(d);
+            return `<label class="${sel ? "activo" : ""}"><input type="checkbox" name="dias" value="${d}" ${sel ? "checked" : ""}>${"DLMMJVS"[d]}</label>`;
+          }).join("")}</div>
+          <p class="vacio" style="margin:4px 0 0;padding:0;font-size:12px">Ej. lunes y miércoles cada semana, o cada 2 semanas.</p>
+        </div>
+        <p class="vacio" id="texto-personal" style="margin:8px 0 0;padding:0"></p>
+      </div>
       <div id="box-hasta" class="${rep === "no" ? "oculto" : ""}"><span class="etq">Hasta (opcional)</span><input type="date" name="repetirHasta" value="${esc(ev.repetirHasta || "")}"></div></div>
 
     <div class="campo"><span class="etq">Recordatorios</span><div class="chips envolver">
@@ -729,6 +777,15 @@ function formEvento(ev = {}, fechaDefault) {
     <div class="fila-btns"><button type="button" class="btn" data-accion="cerrar">Cancelar</button><button class="btn primario">Guardar</button></div>
   </form>`);
   pintarRapidos();
+  textoPersonal();
+}
+
+// Muestra en palabras la repetición personalizada mientras se elige
+function textoPersonal() {
+  const f = $("#hoja form[data-form=evento]"); if (!f || !$("#texto-personal")) return;
+  const fd = new FormData(f);
+  const t = textoRepetir({ repetir: "personalizado", cada: fd.get("cada"), unidad: fd.get("unidad"), dias: fd.getAll("dias").map(Number) });
+  $("#texto-personal").textContent = "Se repetirá: " + t.toLowerCase().replace(/^cada/, "cada");
 }
 
 // Botones rápidos del formulario
@@ -758,7 +815,12 @@ function elegirRapido(t) {
     }
     t.closest("[data-grupo]").querySelectorAll(".chip").forEach((c) => c.classList.toggle("activo", c === t));
     if (grupo === "categoriaId") pintarRapidos();
-    if (grupo === "repetir") $("#box-hasta").classList.toggle("oculto", d.pick === "no");
+    if (grupo === "repetir") {
+      $("#box-hasta").classList.toggle("oculto", d.pick === "no");
+      $("#box-personal").classList.toggle("oculto", d.pick !== "personalizado");
+      textoPersonal();
+    }
+    if (grupo === "unidad") { $("#box-dias").classList.toggle("oculto", d.pick !== "semana"); textoPersonal(); }
     return true;
   }
   return false;
@@ -775,7 +837,7 @@ function detalleEvento(id, fecha) {
     <p class="det-linea">📅 ${fechaLarga(fecha)} · ${hora12(ev.hora)}</p>
     ${ev.lugar ? `<p class="det-linea">📍 ${esc(ev.lugar)}</p>` : ""}
     <p class="det-linea">👤 ${esc(nombreDe(ev.quien || "ambos"))}</p>
-    ${ev.repetir && ev.repetir !== "no" ? `<p class="det-linea">↻ ${REPETIR[ev.repetir]}${ev.repetirHasta ? " hasta " + fechaBonita(ev.repetirHasta) : ""}</p>` : ""}
+    ${ev.repetir && ev.repetir !== "no" ? `<p class="det-linea">↻ ${textoRepetir(ev)}${ev.repetirHasta ? " hasta " + fechaBonita(ev.repetirHasta) : ""}</p>` : ""}
     ${(ev.recordatorios || []).length ? `<p class="det-linea">🔔 ${(ev.recordatorios || []).slice().sort((a, b) => b - a).map(textoRec).join(", ")}</p>` : ""}
     ${ev.notas ? `<p class="det-linea" style="white-space:pre-wrap">📝 ${esc(ev.notas)}</p>` : ""}
     ${llevar.length ? `<p class="seccion">Qué llevar</p><div class="caja">${llevar.map((t, i) => `<label class="item"><input type="checkbox" data-llevar="${i}" data-ev="${ev.id}" data-f="${fecha}" ${checks.includes(i) ? "checked" : ""}><div class="txt"><span>${esc(t)}</span></div></label>`).join("")}</div>` : ""}
@@ -797,6 +859,13 @@ function detalleEvento(id, fecha) {
     <p class="vacio" style="margin-top:10px">${ev.actualizadoPor ? "Última edición: " + esc(nombreDe(ev.actualizadoPor)) : ""}</p>`);
 }
 
+function rrulePersonal(ev) {
+  const n = Math.max(1, Number(ev.cada) || 1), u = ev.unidad || "semana";
+  const freq = { dia: "DAILY", semana: "WEEKLY", mes: "MONTHLY" }[u];
+  const ds = u === "semana" ? (ev.dias || []).map((d) => ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][Number(d)]) : [];
+  return `FREQ=${freq};INTERVAL=${n}` + (ds.length ? `;BYDAY=${ds.join(",")};WKST=MO` : "");
+}
+
 function urlGoogleCal(ev, fecha) {
   const pref = nombresPara(ev).join(", ");
   const p = new URLSearchParams({ action: "TEMPLATE", text: (pref ? `[${pref}] ` : "") + (ev.titulo || "") });
@@ -814,7 +883,8 @@ function urlGoogleCal(ev, fecha) {
   if (ev.notas) det.push(ev.notas);
   if (det.length) p.set("details", det.join("\n\n"));
   if (ev.lugar) p.set("location", ev.lugar);
-  const rr = { diario: "FREQ=DAILY", semanal: "FREQ=WEEKLY", quincenal: "FREQ=WEEKLY;INTERVAL=2", mensual: "FREQ=MONTHLY" }[ev.repetir];
+  const rr = ev.repetir === "personalizado" ? rrulePersonal(ev)
+    : { diario: "FREQ=DAILY", semanal: "FREQ=WEEKLY", quincenal: "FREQ=WEEKLY;INTERVAL=2", mensual: "FREQ=MONTHLY" }[ev.repetir];
   if (rr) p.set("recur", "RRULE:" + rr + (ev.repetirHasta ? `;UNTIL=${compacta(ev.repetirHasta)}T235959Z` : ""));
   return "https://calendar.google.com/calendar/render?" + p.toString();
 }
@@ -962,6 +1032,8 @@ document.addEventListener("change", (e) => {
   }
   if (d.famColor) updateDoc(doc(db, "familia", d.famColor), { color: t.value }).catch(fallo);
   if (d.famNombre && t.value.trim()) updateDoc(doc(db, "familia", d.famNombre), { nombre: t.value.trim() }).catch(fallo);
+  if (t.name === "dias" && t.closest("form[data-form=evento]")) { t.closest("label").classList.toggle("activo", t.checked); textoPersonal(); }
+  if (t.name === "cada" && t.closest("form[data-form=evento]")) textoPersonal();
   if (t.id === "hora-otra") {
     const f = t.form || $("#hoja form[data-form=evento]");
     f.hora.value = t.value;
@@ -993,6 +1065,9 @@ document.addEventListener("submit", (e) => {
         toast("Elige una opción o escribe qué es"); return;
       }
       if (!fd.get("fecha")) { toast("Elige la fecha"); return; }
+      if (fd.get("repetir") === "personalizado" && fd.get("unidad") === "semana" && !fd.getAll("dias").length) {
+        toast("Elige al menos un día de la semana"); return;
+      }
       const datos = {
         titulo: fd.get("titulo").trim(),
         categoriaId: fd.get("categoriaId"),
@@ -1003,6 +1078,10 @@ document.addEventListener("submit", (e) => {
         quien: fd.get("quien") || "ambos",
         llevar: fd.get("llevar").split("\n").map((s) => s.trim()).filter(Boolean),
         repetir: fd.get("repetir"),
+        ...(fd.get("repetir") === "personalizado"
+          ? { cada: Math.max(1, Math.min(99, Math.round(Number(fd.get("cada")) || 1))), unidad: fd.get("unidad") || "semana",
+              dias: fd.get("unidad") === "semana" ? fd.getAll("dias").map(Number) : [] }
+          : { cada: 1, unidad: "", dias: [] }),
         repetirHasta: fd.get("repetirHasta") || "",
         recordatorios: fd.getAll("rec").map(Number),
         notas: fd.get("notas").trim(),

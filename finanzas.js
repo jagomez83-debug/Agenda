@@ -38,7 +38,7 @@ const PLANTILLAS = [
   ["Tarjeta de crédito", "creditos", "mensual"], ["Crédito / hipoteca", "creditos", "mensual"]
 ];
 export const FRECUENCIAS = { mensual: "Cada mes", bimestral: "Cada 2 meses", trimestral: "Cada 3 meses",
-  semestral: "Cada 6 meses", anual: "Cada año", unico: "Una sola vez" };
+  semestral: "Cada 6 meses", anual: "Cada año", unico: "Una sola vez", personalizado: "⚙ Personalizado" };
 const MESES_FREC = { mensual: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
 const METODOS = ["Efectivo", "Tarjeta", "Transferencia"];
 const AVISOS = [[3, "3 días antes"], [1, "1 día antes"], [0, "El día"]];
@@ -84,7 +84,17 @@ export function vencimientos(c, desde, hasta) {
   if (!c.fechaInicio || c.activo === false) return [];
   const fin = c.hasta && c.hasta < hasta ? c.hasta : hasta;
   if (c.frecuencia === "unico") return c.fechaInicio >= desde && c.fechaInicio <= fin ? [c.fechaInicio] : [];
-  const paso = MESES_FREC[c.frecuencia] || 1, b = C.fparse(c.fechaInicio), dia = b.getDate(), d0 = C.fparse(desde);
+  const n = Math.max(1, Math.round(Number(c.cada) || 1));
+  // Personalizado cada N días o semanas
+  if (c.frecuencia === "personalizado" && (c.unidad || "mes") !== "mes") {
+    const pasoDias = (c.unidad === "semana" ? 7 : 1) * n, out = [];
+    let s = c.fechaInicio;
+    if (s < desde) s = C.addDias(s, Math.floor(Math.round((C.fparse(desde) - C.fparse(s)) / 86400000) / pasoDias) * pasoDias);
+    for (let i = 0; i < 3000 && s <= fin; i++) { if (s >= desde) out.push(s); s = C.addDias(s, pasoDias); }
+    return out;
+  }
+  const paso = c.frecuencia === "personalizado" ? n : MESES_FREC[c.frecuencia] || 1;
+  const b = C.fparse(c.fechaInicio), dia = b.getDate(), d0 = C.fparse(desde);
   const meses = (d0.getFullYear() - b.getFullYear()) * 12 + d0.getMonth() - b.getMonth();
   const out = [];
   for (let i = Math.max(0, Math.floor(meses / paso) - 1); i < 2000; i++) {
@@ -95,6 +105,13 @@ export function vencimientos(c, desde, hasta) {
     if (s >= desde) out.push(s);
   }
   return out;
+}
+
+export function textoFrecuencia(c) {
+  if (c.frecuencia !== "personalizado") return FRECUENCIAS[c.frecuencia] || "";
+  const n = Math.max(1, Number(c.cada) || 1);
+  const [uno, varios] = { dia: ["día", "días"], semana: ["semana", "semanas"], mes: ["mes", "meses"] }[c.unidad || "mes"];
+  return n === 1 ? `Cada ${uno}` : `Cada ${n} ${varios}`;
 }
 
 function rangoPeriodo(p = est.periodo, ref = est.ref) {
@@ -305,7 +322,7 @@ function vistaPagos() {
   if (sig.length) html += `<p class="seccion">Siguientes 2 meses</p><div class="caja">${sig.map((p) => filaPago(p, false)).join("")}</div>`;
   html += `<p class="seccion">Todos los pagos fijos</p><div class="caja">` + compromisos.slice().sort((x, y) => x.nombre.localeCompare(y.nombre)).map((c) =>
     `<button class="fin-mov" data-fin-editcomp="${c.id}"><span class="ico" style="background:${C.esc(cat(c.categoria).color)}22;color:${C.esc(cat(c.categoria).color)}">${C.esc(cat(c.categoria).icono || "•")}</span>
-     <span class="txt"><span>${C.esc(c.nombre)}${c.activo === false ? " (pausado)" : ""}</span><small>${FRECUENCIAS[c.frecuencia] || ""} · día ${C.fparse(c.fechaInicio).getDate()}</small></span>
+     <span class="txt"><span>${C.esc(c.nombre)}${c.activo === false ? " (pausado)" : ""}</span><small>${C.esc(textoFrecuencia(c))} · ${c.frecuencia === "personalizado" && c.unidad !== "mes" ? `desde ${C.fechaBonita(c.fechaInicio).toLowerCase()}` : `día ${C.fparse(c.fechaInicio).getDate()}`}</small></span>
      <span class="monto">${$$(c.monto)}</span></button>`).join("") + `</div>`;
   return html;
 }
@@ -407,7 +424,13 @@ function formComp(c = {}) {
     <div class="campo"><label>Nombre</label><input name="nombre" value="${C.esc(c.nombre || "")}" placeholder="Ej. Colegiatura Sebastián, Luz CFE" autocomplete="off"></div>
     <div class="campo"><span class="etq">Categoría</span>${chipsGrupo("categoria", catsDe("gasto").map((x) => [x.id, `${x.icono || ""} ${x.nombre}`.trim(), null]), c.categoria || "servicios")}</div>
     <div class="campo"><span class="etq">Monto</span><input name="monto" inputmode="decimal" placeholder="$ 0" value="${c.monto ?? ""}" class="fin-monto"></div>
-    <div class="campo"><span class="etq">¿Cada cuándo?</span>${chipsGrupo("frecuencia", Object.entries(FRECUENCIAS), c.frecuencia || "mensual")}</div>
+    <div class="campo"><span class="etq">¿Cada cuándo?</span>${chipsGrupo("frecuencia", Object.entries(FRECUENCIAS), c.frecuencia || "mensual")}
+      <div id="fin-personal" class="caja ${c.frecuencia === "personalizado" ? "" : "oculto"}" style="margin-top:6px">
+        <div class="fila-cada"><span>Cada</span>
+          <input type="number" name="cada" min="1" max="99" inputmode="numeric" value="${C.esc(c.cada || 1)}" style="width:72px;text-align:center" data-fin-cada>
+          ${chipsGrupo("unidad", [["dia", "días"], ["semana", "semanas"], ["mes", "meses"]], c.unidad || "mes")}</div>
+        <p class="vacio" id="fin-texto-personal" style="margin:8px 0 0;padding:0">Ej. cada 15 días, cada 4 meses.</p>
+      </div></div>
     <div class="campo"><label>${c.id ? "Fecha de pago (primera o de referencia)" : "Próxima fecha de pago"}</label><input type="date" name="fechaInicio" value="${C.esc(c.fechaInicio || siguienteFecha(10))}"></div>
     ${fam.length ? `<div class="campo"><span class="etq">¿De quién es? (opcional)</span><div class="chips envolver">${fam.map((f) =>
       `<label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="para" value="${f.id}" ${(c.para || []).includes(f.id) ? "checked" : ""} style="width:16px;height:16px"><span class="punto" style="background:${C.esc(f.color)}"></span>${C.esc(f.nombre)}</label>`).join("")}</div></div>` : ""}
@@ -457,6 +480,14 @@ function elegir(t) {
   f.querySelector(`[name="${g.dataset.finGrupo}"]`).value = t.dataset.finPick;
   g.querySelectorAll(".chip").forEach((c) => c.classList.toggle("activo", c === t));
   if (g.dataset.finGrupo === "fecha") { const i = f.querySelector("[data-fin-fecha]"); if (i) i.value = t.dataset.finPick; }
+  if (g.dataset.finGrupo === "frecuencia") f.querySelector("#fin-personal")?.classList.toggle("oculto", t.dataset.finPick !== "personalizado");
+  textoPersonalFin(f);
+}
+
+function textoPersonalFin(f) {
+  const el = f && f.querySelector("#fin-texto-personal"); if (!el) return;
+  const fd = new FormData(f);
+  el.textContent = "Se pagará: " + textoFrecuencia({ frecuencia: "personalizado", cada: fd.get("cada"), unidad: fd.get("unidad") }).toLowerCase();
 }
 
 export function manejarClick(e) {
@@ -518,6 +549,7 @@ export function manejarCambio(e) {
     f.querySelector("[name=fecha]").value = t.value;
     f.querySelectorAll("[data-fin-grupo=fecha] .chip").forEach((c) => c.classList.toggle("activo", c.dataset.finPick === t.value));
   }
+  if (d.finCada !== undefined) textoPersonalFin(t.closest("form"));
   if (d.finPresu) fs.updateDoc(fs.doc(db, "fin_categorias", d.finPresu), { presupuesto: num(t.value) }).then(() => C.toast("Presupuesto guardado")).catch(C.fallo);
   if (d.finCatcolor) fs.updateDoc(fs.doc(db, "fin_categorias", d.finCatcolor), { color: t.value }).catch(C.fallo);
 }
@@ -558,6 +590,8 @@ export function manejarEnvio(e) {
       if (!fd.get("fechaInicio")) { C.toast("Elige la fecha de pago"); return true; }
       const datos = {
         nombre, monto, categoria: fd.get("categoria") || "servicios", frecuencia: fd.get("frecuencia") || "mensual",
+        cada: fd.get("frecuencia") === "personalizado" ? Math.max(1, Math.min(99, Math.round(Number(fd.get("cada")) || 1))) : 1,
+        unidad: fd.get("frecuencia") === "personalizado" ? fd.get("unidad") || "mes" : "",
         fechaInicio: fd.get("fechaInicio"), hasta: fd.get("hasta") || "", para: fd.getAll("para"),
         avisos: fd.getAll("avisos").map(Number), notas: (fd.get("notas") || "").trim(), actualizadoPor: yo.uid
       };

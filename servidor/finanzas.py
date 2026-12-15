@@ -29,7 +29,23 @@ def vencimientos(c: dict, desde: str, hasta: str) -> list[str]:
     fin = c["hasta"] if c.get("hasta") and c["hasta"] < hasta else hasta
     if c.get("frecuencia") == "unico":
         return [c["fechaInicio"]] if desde <= c["fechaInicio"] <= fin else []
-    paso = MESES_FREC.get(c.get("frecuencia") or "mensual", 1)
+    try:
+        n = max(1, round(float(c.get("cada") or 1)))
+    except (TypeError, ValueError):
+        n = 1
+    if c.get("frecuencia") == "personalizado" and (c.get("unidad") or "mes") != "mes":
+        paso_d = (7 if c.get("unidad") == "semana" else 1) * n
+        s, out = date.fromisoformat(c["fechaInicio"]), []
+        if c["fechaInicio"] < desde:
+            s += timedelta(days=((date.fromisoformat(desde) - s).days // paso_d) * paso_d)
+        for _ in range(3000):
+            if s.isoformat() > fin:
+                break
+            if s.isoformat() >= desde:
+                out.append(s.isoformat())
+            s += timedelta(days=paso_d)
+        return out
+    paso = n if c.get("frecuencia") == "personalizado" else MESES_FREC.get(c.get("frecuencia") or "mensual", 1)
     b, d0 = date.fromisoformat(c["fechaInicio"]), date.fromisoformat(desde)
     meses = (d0.year - b.year) * 12 + d0.month - b.month
     out = []

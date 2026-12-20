@@ -246,3 +246,16 @@ body.foto .cab-fecha::after { content: " · actualizando…"; color: var(--texto
 .dias-semana label input { display: none; }
 .dias-semana label.activo { background: var(--acento); color: #fff; border-color: var(--acento); }
 @media (prefers-color-scheme: dark) { .dias-semana label.activo { color: #141413; } }
+
+/* Restaurantes */
+.fin-cifras3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fin-cifras3 .fin-cifra b { font-size: 18px; }
+.fin-tabla { display: grid; grid-template-columns: 1fr 52px 78px; gap: 8px 8px; align-items: center; font-size: 14px; }
+.fin-tabla .cab { font-size: 12px; color: var(--texto2); }
+.fin-tabla .c { text-align: center; }
+.fin-tabla .d { text-align: right; font-weight: 600; }
+.fin-tabla > span:not(.cab) b { display: block; font-weight: 600; }
+.fin-tabla small { font-size: 12px; color: var(--texto2); }
+.fin-tend.rest { height: 140px; padding-bottom: 30px; }
+.fin-tend.rest .fb span { bottom: -30px; line-height: 1.2; text-align: center; }
+.fin-tend.rest .fb em { font-style: normal; font-size: 10px; color: var(--texto2); margin-bottom: 2px; white-space: nowrap; }

@@ -269,9 +269,9 @@ function filaMov(m) {
 
 // ---------- Vista principal ----------
 export function vista() {
-  const tabs = [["resumen", "Resumen"], ["pagos", "Pagos fijos"], ["movs", "Movimientos"], ["presu", "Presupuesto"]];
+  const tabs = [["resumen", "Resumen"], ["pagos", "Pagos fijos"], ["movs", "Movimientos"], ["rest", "🍽️ Restaurantes"], ["presu", "Presupuesto"]];
   let html = `<div class="chips">${tabs.map(([k, t]) => chip("data-fin-tab", k, t, est.tab === k)).join("")}</div>`;
-  if (est.tab === "resumen" || est.tab === "movs") {
+  if (est.tab === "resumen" || est.tab === "movs" || est.tab === "rest") {
     html += `<div class="fin-periodo"><div class="seg">${[["dia", "Día"], ["semana", "Semana"], ["mes", "Mes"], ["anio", "Año"]]
       .map(([k, t]) => `<button class="${est.periodo === k ? "activo" : ""}" data-fin-periodo="${k}">${t}</button>`).join("")}</div>
       <div class="nav-per"><button class="btn chico" data-fin-mover="-1">‹</button><b>${C.esc(tituloPeriodo())}</b><button class="btn chico" data-fin-mover="1">›</button></div></div>`;
@@ -279,6 +279,7 @@ export function vista() {
   if (est.tab === "resumen") html += vistaResumen();
   else if (est.tab === "pagos") html += vistaPagos();
   else if (est.tab === "movs") html += vistaMovs();
+  else if (est.tab === "rest") html += vistaRestaurantes();
   else html += vistaPresupuesto();
   html += `<div style="height:64px"></div><button class="fin-fab" data-fin-nuevo="gasto" aria-label="Registrar gasto">＋ Gasto</button>`;
   return html;
@@ -376,6 +377,95 @@ function vistaPresupuesto() {
   return html;
 }
 
+// ---------- Restaurantes: visitas y consumo ----------
+const claveLugar = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const esRest = (m) => m.tipo !== "ingreso" && m.categoria === "restaurantes";
+
+// Agrupa movimientos por lugar (nota): visitas, total, promedio, última visita
+function agruparLugares(lista) {
+  const g = new Map();
+  for (const m of lista) {
+    const k = claveLugar(m.nota) || "__sin";
+    const e = g.get(k) || { nombre: m.nota || "Sin nombre", visitas: 0, total: 0, ultima: "" };
+    e.visitas++; e.total += Number(m.monto) || 0;
+    if (m.fecha >= e.ultima) { e.ultima = m.fecha; if (m.nota) e.nombre = m.nota; }
+    g.set(k, e);
+  }
+  return [...g.values()].sort((a, b) => b.total - a.total || b.visitas - a.visitas);
+}
+
+// Lugares más usados en una categoría (para los botones al registrar)
+function lugaresFrecuentes(catId, max = 8) {
+  const desde = C.addDias(C.hoy(), -365);
+  return agruparLugares(movs.filter((m) => m.categoria === catId && m.nota && m.fecha >= desde))
+    .sort((a, b) => b.visitas - a.visitas || b.ultima.localeCompare(a.ultima)).slice(0, max).map((e) => e.nombre);
+}
+
+function vistaRestaurantes() {
+  const [a, b] = rangoPeriodo();
+  const delPer = movs.filter(enRango(a, b)).filter(esRest);
+  const total = sumar(delPer), visitas = delPer.length;
+  const lugares = agruparLugares(delPer);
+  let html = `<div class="fin-cifras fin-cifras3">
+    <div class="fin-cifra"><small>Consumo</small><b>${$$(total)}</b></div>
+    <div class="fin-cifra"><small>Visitas</small><b>${visitas}</b></div>
+    <div class="fin-cifra"><small>Promedio por visita</small><b>${$$(visitas ? total / visitas : 0)}</b></div></div>`;
+  const pres = presupuestoPeriodo("restaurantes");
+  if (pres) html += barra((total / pres) * 100, cat("restaurantes").color) + `<p class="fin-nota">${Math.round((total / pres) * 100)}% del presupuesto de restaurantes</p>`;
+
+  html += `<p class="seccion">Por restaurante</p><div class="caja">`;
+  html += lugares.length ? `<div class="fin-tabla"><span class="cab">Lugar</span><span class="cab c">Visitas</span><span class="cab d">Total</span>` +
+    lugares.map((e) => `<span><b>${C.esc(e.nombre)}</b><small>Prom. ${$$(e.total / e.visitas)} · últ. ${C.esc(C.fechaBonita(e.ultima).toLowerCase())}</small></span>
+      <span class="c">${e.visitas}</span><span class="d">${$$(e.total)}</span>`).join("") + `</div>`
+    : `<p class="vacio">Sin visitas a restaurantes en este periodo.</p>`;
+  html += `</div>`;
+
+  // Últimos 6 meses (hasta el mes del periodo elegido)
+  const r = C.fparse(est.ref), meses = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(r.getFullYear(), r.getMonth() - i, 1);
+    const p = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const l = movs.filter((m) => esRest(m) && m.fecha.startsWith(p));
+    meses.push({ e: C.MESES[d.getMonth()].slice(0, 3), v: sumar(l), n: l.length, hoy: C.hoy().startsWith(p) });
+  }
+  const max = Math.max(1, ...meses.map((m) => m.v));
+  html += `<div class="caja"><p class="fin-sub">Últimos 6 meses</p><div class="fin-tend rest">` + meses.map((m) =>
+    `<div class="fb ${m.hoy ? "hoy" : ""}" title="${$$(m.v)} · ${m.n} visitas"><em>${m.v ? $$(m.v) : ""}</em><i style="height:${Math.round((m.v / max) * 100)}%;background:${cat("restaurantes").color}"></i><span>${m.e}<br>${m.n} vis.</span></div>`).join("") +
+    `</div></div>`;
+
+  const ult = delPer.slice().sort((x, y) => (y.fecha + (y.creadoMs || 0)).localeCompare(x.fecha + (x.creadoMs || 0)));
+  html += `<p class="seccion">Visitas del periodo</p><div class="caja">${ult.length ? ult.map(filaMov).join("") : `<p class="vacio">Sin visitas.</p>`}</div>`;
+  html += `<div class="fila-btns"><button class="btn" data-fin-revisar="1">Revisar gastos de Otros y Extras</button></div>`;
+  return html;
+}
+
+// Lista para pasar a Restaurantes gastos que quedaron en Otros o Extras
+const PALABRAS_REST = ["restaurant", "asadero", "ahumadero", "taco", "taqueria", "pizza", "sushi", "cafe", "cafeteria", "burger",
+  "hamburg", "bistro", "cocina", "comida", "mariscos", "marisqueria", "pollo", "antojitos", "cantina", "starbucks", "vips",
+  "sanborns", "toks", "alitas", "wings", "ramen", "tortas", "pozole", "birria", "carnitas", "fonda", "brunch", "desayuno",
+  "cena", "parrilla", "steak", "grill", "panaderia", "helado", "nieve", "crepas", "hot dog", "pasteleria", "cerveceria", "bar"];
+function formRevisar() {
+  const conocidos = new Set(movs.filter(esRest).map((m) => claveLugar(m.nota)).filter(Boolean));
+  const cand = movs.filter((m) => m.tipo !== "ingreso" && ["otros", "extras"].includes(m.categoria))
+    .sort((x, y) => y.fecha.localeCompare(x.fecha)).slice(0, 60);
+  const parece = (m) => { const k = claveLugar(m.nota); return conocidos.has(k) || PALABRAS_REST.some((p) => (" " + k + " ").includes(p)); };
+  C.abrirHoja(`<h2>¿Cuáles fueron restaurantes?</h2>
+  <p class="vacio" style="margin-top:-6px">Gastos en Otros y Extras. Vienen marcados los que parecen restaurante; ajusta y confirma.</p>
+  <form data-fin-form="revisar" novalidate><div class="caja">${cand.length ? cand.map((m) => `<label class="item">
+      <input type="checkbox" name="ids" value="${m.id}" ${parece(m) ? "checked" : ""}>
+      <div class="txt"><span>${C.esc(m.nota || cat(m.categoria).nombre)}</span><small>${C.esc(cat(m.categoria).nombre)} · ${C.esc(C.fechaBonita(m.fecha))}</small></div>
+      <b style="font-weight:600">${$$(m.monto)}</b></label>`).join("") : `<p class="vacio">No hay gastos en Otros ni Extras.</p>`}</div>
+    <div class="fila-btns"><button type="button" class="btn" data-fin-cerrar="1">Cancelar</button>${cand.length ? `<button class="btn primario">Pasar a Restaurantes</button>` : ""}</div>
+  </form>`);
+}
+
+function lugaresHtml(catId) {
+  const l = lugaresFrecuentes(catId);
+  if (!l.length) return "";
+  return `<div class="chips envolver" style="padding-bottom:6px">${l.map((n) => chip("data-fin-lugar", n, n, false)).join("")}
+    <button type="button" class="chip" data-fin-lugar="">✏️ Otro</button></div>`;
+}
+
 // ---------- Para la pantalla Hoy y el Calendario ----------
 export function seccionHoy() {
   if (!C || !compromisos.length) return "";
@@ -417,11 +507,18 @@ function formMov(m = {}, tipoInicial = "gasto") {
     <div class="campo"><span class="etq">Fecha</span>${chipsGrupo("fecha", fechaChips().map(([v, t]) => [v, t]), fecha)}<input type="date" data-fin-fecha value="${C.esc(fecha)}"></div>
     <div class="campo"><span class="etq">${tipo === "ingreso" ? "¿Quién lo recibió?" : "¿Quién pagó?"}</span>${chipsGrupo("quien", opcionesQuien(), m.quien ?? C.yo().uid)}</div>
     ${tipo === "gasto" ? `<div class="campo"><span class="etq">Forma de pago</span>${chipsGrupo("metodo", METODOS.map((x) => [x, x]), m.metodo ?? "Tarjeta")}</div>` : ""}
-    <div class="campo"><label>${tipo === "ingreso" ? "Concepto" : "Tienda o nota"} (opcional)</label><input name="nota" value="${C.esc(m.nota || "")}" placeholder="${tipo === "ingreso" ? "Ej. Quincena" : "Ej. Walmart Satélite, despensa semanal"}"></div>
+    <div class="campo"><label id="fin-nota-etq">${etiquetaNota(tipo, catSel)}</label>
+      <div id="fin-lugares">${lugaresHtml(catSel)}</div>
+      <input name="nota" value="${C.esc(m.nota || "")}" placeholder="${tipo === "ingreso" ? "Ej. Quincena" : catSel === "restaurantes" ? "Ej. La Cereza del Café" : "Ej. Walmart Satélite, despensa semanal"}" autocomplete="off"></div>
     <div class="fila-btns"><button type="button" class="btn" data-fin-cerrar="1">Cancelar</button><button class="btn primario">Guardar</button></div>
     ${m.id ? `<div class="fila-btns"><button type="button" class="btn peligro" data-fin-borrarmov="${m.id}">Borrar movimiento</button></div>` : ""}
   </form>`);
   if (!m.id) setTimeout(() => document.querySelector("#hoja [name=monto]")?.focus(), 150);
+}
+
+function etiquetaNota(tipo, catId) {
+  if (tipo === "ingreso") return "Concepto (opcional)";
+  return catId === "restaurantes" ? "¿En qué restaurante?" : "Tienda o nota (opcional)";
 }
 
 function siguienteFecha(dia) {
@@ -495,6 +592,12 @@ function elegir(t) {
   f.querySelector(`[name="${g.dataset.finGrupo}"]`).value = t.dataset.finPick;
   g.querySelectorAll(".chip").forEach((c) => c.classList.toggle("activo", c === t));
   if (g.dataset.finGrupo === "fecha") { const i = f.querySelector("[data-fin-fecha]"); if (i) i.value = t.dataset.finPick; }
+  if (g.dataset.finGrupo === "categoria" && f.dataset.finForm === "mov") {
+    const tipo = f.querySelector("[name=tipo]")?.value || "gasto", c = t.dataset.finPick;
+    const box = f.querySelector("#fin-lugares"); if (box) box.innerHTML = lugaresHtml(c);
+    const etq = f.querySelector("#fin-nota-etq"); if (etq) etq.textContent = etiquetaNota(tipo, c);
+    if (c === "restaurantes") f.nota.placeholder = "Ej. La Cereza del Café";
+  }
   if (g.dataset.finGrupo === "frecuencia") f.querySelector("#fin-personal")?.classList.toggle("oculto", t.dataset.finPick !== "personalizado");
   textoPersonalFin(f);
 }
@@ -513,7 +616,17 @@ export function manejarClick(e) {
   if (d.finPeriodo) { est.periodo = d.finPeriodo; C.render(); return true; }
   if (d.finMover) { moverRef(Number(d.finMover)); C.render(); return true; }
   if (d.finCatmov) { est.catMov = d.finCatmov; C.render(); return true; }
-  if (d.finVercat) { est.catMov = d.finVercat; est.tab = "movs"; C.render(); window.scrollTo(0, 0); return true; }
+  if (d.finVercat) {
+    if (d.finVercat === "restaurantes") est.tab = "rest"; else { est.catMov = d.finVercat; est.tab = "movs"; }
+    C.render(); window.scrollTo(0, 0); return true;
+  }
+  if (d.finLugar !== undefined) {
+    const f = t.closest("form"); f.nota.value = d.finLugar;
+    t.closest(".chips").querySelectorAll(".chip").forEach((c) => c.classList.toggle("activo", c === t && !!d.finLugar));
+    if (!d.finLugar) f.nota.focus();
+    return true;
+  }
+  if (d.finRevisar) { formRevisar(); return true; }
   if (d.finNuevo) { formMov({}, d.finNuevo); return true; }
   if (d.finTipo) { formMov({}, d.finTipo); return true; }
   if (d.finNuevocomp) { formComp(); return true; }
@@ -617,6 +730,15 @@ export function manejarEnvio(e) {
         fs.addDoc(fs.collection(db, "fin_compromisos"), { ...datos, desde, activo: true, creadoPor: yo.uid }).catch(C.fallo);
       }
       C.cerrarHoja(); C.toast("Pago fijo guardado");
+      return true;
+    }
+    case "revisar": {
+      const ids = fd.getAll("ids");
+      if (!ids.length) { C.toast("No marcaste ninguno"); return true; }
+      const b = fs.writeBatch(db);
+      ids.forEach((id) => b.update(fs.doc(db, "fin_movs", id), { categoria: "restaurantes" }));
+      b.commit().then(() => C.toast(`${ids.length} pasado${ids.length === 1 ? "" : "s"} a Restaurantes`)).catch(C.fallo);
+      C.cerrarHoja();
       return true;
     }
     case "cat":

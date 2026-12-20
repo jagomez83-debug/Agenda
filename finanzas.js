@@ -21,6 +21,7 @@ export const CATS_FIN = [
   ["costco", "Costco", "#639922", "📦", "gasto"],
   ["sams", "Sam's", "#3B6D11", "🏬", "gasto"],
   ["gasolina", "Gasolina", "#BA7517", "⛽", "gasto"],
+  ["restaurantes", "Restaurantes", "#D85A30", "🍽️", "gasto"],
   ["creditos", "Tarjetas y créditos", "#A32D2D", "💳", "gasto"],
   ["seguros", "Seguros", "#5F5E5A", "🛡️", "gasto"],
   ["salud", "Salud", "#E24B4A", "🩺", "gasto"],
@@ -29,7 +30,7 @@ export const CATS_FIN = [
   ["sueldo", "Sueldo", "#0F6E56", "💼", "ingreso"],
   ["otros_ingresos", "Otros ingresos", "#1D9E75", "💰", "ingreso"]
 ];
-const RAPIDOS_GASTO = ["super", "costco", "sams", "gasolina", "extras"];
+const RAPIDOS_GASTO = ["super", "costco", "sams", "gasolina", "restaurantes", "extras"];
 const PLANTILLAS = [
   ["Colegiatura", "colegiaturas", "mensual"], ["Inscripción", "inscripciones", "anual"],
   ["Luz", "servicios", "bimestral"], ["Agua", "servicios", "mensual"], ["Gas", "servicios", "mensual"],
@@ -61,10 +62,24 @@ export function suscribir() {
     escuchar("fin_categorias", (a) => {
       categorias = a.sort((x, y) => (x.orden ?? 99) - (y.orden ?? 99));
       if (!a.length && !sembrado) sembrar();
+      else if (a.length && !sembrado) agregarFaltantes(a);
     }),
     escuchar("fin_compromisos", (a) => (compromisos = a)),
     escuchar("fin_movs", (a) => (movs = a))
   ];
+}
+
+// Categorías nuevas de la app (ej. Restaurantes) que aún no existen en su cuenta
+function agregarFaltantes(actuales) {
+  sembrado = true;
+  const ids = new Set(actuales.map((c) => c.id));
+  const faltan = CATS_FIN.map((c, i) => [c, i]).filter(([[id]]) => !ids.has(id));
+  if (!faltan.length) return;
+  const { db, fs } = C;
+  const b = fs.writeBatch(db);
+  faltan.forEach(([[id, nombre, color, icono, tipo], i]) =>
+    b.set(fs.doc(db, "fin_categorias", id), { nombre, color, icono, tipo, presupuesto: 0, orden: i - 0.5 }, { merge: true }));
+  b.commit().catch(C.fallo);
 }
 
 function sembrar() {
